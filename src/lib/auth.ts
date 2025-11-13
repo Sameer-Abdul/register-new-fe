@@ -167,15 +167,17 @@ export const authOptions: NextAuthOptions = {
   secret: process.env.NEXTAUTH_SECRET || 'your-secret-key',
   
   // ===================== COOKIE CONFIG (VERCEL SAFE) =====================
+  useSecureCookies: isProduction,
   cookies: {
     sessionToken: {
-      name: isProduction ? "__Secure-next-auth.session-token" : "next-auth.session-token",
+      name: isProduction 
+        ? '__Secure-next-auth.session-token' 
+        : 'next-auth.session-token',
       options: {
         httpOnly: true,
-        sameSite: "lax",
-        path: "/",
-        secure: isProduction,   // this must be true on Vercel
-        maxAge: 30 * 24 * 60 * 60,
+        sameSite: 'lax',
+        path: '/',
+        secure: isProduction,
       },
     },
   },
@@ -424,20 +426,14 @@ export const authOptions: NextAuthOptions = {
       return session;
     },
     async redirect({ url, baseUrl }) {
-      // If a relative URL, prepend baseUrl
-      if (url.startsWith("/")) {
-        // prevent redirecting back to login after authentication
-        if (url.startsWith("/event-scheduler/login")) {
-          return baseUrl + "/event-scheduler/dashboard";
-        }
-        return baseUrl + url;
+      if (url.startsWith('/')) return `${baseUrl}${url}`;
+      try {
+        const callbackUrl = new URL(url);
+        if (callbackUrl.origin === baseUrl) return url;
+        return `${baseUrl}/event-scheduler/dashboard`;
+      } catch {
+        return `${baseUrl}/event-scheduler/dashboard`;
       }
-
-      // allow redirects to the same origin
-      if (url.startsWith(baseUrl)) return url;
-
-      // block cross-origin redirects → always go to dashboard
-      return baseUrl + "/event-scheduler/dashboard";
     },
   },
 };
