@@ -166,18 +166,16 @@ export const authOptions: NextAuthOptions = {
   // Security
   secret: process.env.NEXTAUTH_SECRET || 'your-secret-key',
   
-  // Configure cookies
-  useSecureCookies: false, // Disable secure cookies in development
+  // ===================== COOKIE CONFIG (VERCEL SAFE) =====================
   cookies: {
     sessionToken: {
-      name: isProduction ? '__Secure-next-auth.session-token' : 'next-auth.session-token',
+      name: isProduction ? "__Secure-next-auth.session-token" : "next-auth.session-token",
       options: {
         httpOnly: true,
-        sameSite: 'lax',
-        path: '/',
-        secure: false, // Disable secure in development
-        domain: 'localhost', // Explicitly set domain for local development
-        maxAge: 30 * 24 * 60 * 60, // 30 days
+        sameSite: "lax",
+        path: "/",
+        secure: isProduction,   // this must be true on Vercel
+        maxAge: 30 * 24 * 60 * 60,
       },
     },
   },
@@ -426,58 +424,20 @@ export const authOptions: NextAuthOptions = {
       return session;
     },
     async redirect({ url, baseUrl }) {
-      // Use the configured base URL for redirects
-      const targetBaseUrl = baseUrl || baseUrl;
-      const dashboardUrl = `${targetBaseUrl}/event-scheduler/dashboard`;
-      
-      console.log('Redirect called with:', { url, baseUrl, targetBaseUrl });
-
-      console.log('Redirect called with:', { url, baseUrl, targetBaseUrl });
-
-      // If no URL was provided, redirect to dashboard
-      if (!url || url === '/') {
-        console.log('No URL provided, redirecting to dashboard');
-        return dashboardUrl;
+      // If a relative URL, prepend baseUrl
+      if (url.startsWith("/")) {
+        // prevent redirecting back to login after authentication
+        if (url.startsWith("/event-scheduler/login")) {
+          return baseUrl + "/event-scheduler/dashboard";
+        }
+        return baseUrl + url;
       }
 
-      // Handle relative URLs
-      if (url.startsWith('/')) {
-        // Prevent redirecting back to login after successful login
-        if (url === '/login' || url.startsWith('/login')) {
-          console.log('Prevented login redirect, going to dashboard');
-          return dashboardUrl;
-        }
-        // Handle relative URLs by appending to the base URL
-        const redirectUrl = `${targetBaseUrl}${url}`;
-        console.log('Handling relative URL, redirecting to:', redirectUrl);
-        return redirectUrl;
-      }
+      // allow redirects to the same origin
+      if (url.startsWith(baseUrl)) return url;
 
-      // Handle absolute URLs
-      try {
-        const urlObj = new URL(url);
-        const targetHost = new URL(targetBaseUrl).hostname;
-
-        // If this is a login URL, redirect to dashboard instead
-        if (urlObj.pathname === '/login' || urlObj.pathname.startsWith('/login')) {
-          console.log('Prevented login redirect, going to dashboard');
-          return dashboardUrl;
-        }
-
-        // Allow same-origin redirects
-        if (urlObj.hostname === targetHost || 
-            (!isProduction && (urlObj.hostname === 'localhost' || urlObj.hostname === '127.0.0.1'))) {
-          console.log('Allowing same-origin redirect to:', url);
-          return url;
-        }
-
-        console.log('Blocked cross-origin redirect, defaulting to dashboard');
-        return dashboardUrl;
-
-      } catch (e) {
-        console.error('Error parsing URL in redirect:', e);
-        return dashboardUrl;
-      }
+      // block cross-origin redirects → always go to dashboard
+      return baseUrl + "/event-scheduler/dashboard";
     },
   },
 };
