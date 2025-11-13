@@ -45,9 +45,9 @@ export async function OPTIONS() {
 // GET /api/assignments/[id]
 export async function GET(
   request: Request,
-  { params }: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
-  const { id } = params;
+  const { id } = await context.params;
   console.log(`[${new Date().toISOString()}] GET /api/assignments/${id}`);
   
   try {
@@ -85,9 +85,9 @@ export async function GET(
 // PUT /api/assignments/[id]
 export async function PUT(
   request: Request,
-  { params }: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
-  const { id } = params;
+  const { id } = await context.params;
   console.log(`[${new Date().toISOString()}] PUT /api/assignments/${id}`);
 
   // Forward the request body as-is
@@ -106,9 +106,9 @@ export async function PUT(
 // POST /api/assignments/[id]/analyze
 export async function POST(
   request: Request,
-  { params }: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
-  const { id } = params;
+  const { id } = await context.params;
   console.log(`[${new Date().toISOString()}] POST /api/assignments/${id}/analyze`);
   
   return forwardRequest(`${API_BASE_URL}/assignments/analyze/${id}`, {

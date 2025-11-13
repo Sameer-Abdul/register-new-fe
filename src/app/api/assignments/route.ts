@@ -1,5 +1,5 @@
 // src/app/api/assignments/route.ts
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth/next';
 import { Pool } from 'pg';
 import { authOptions } from '@/lib/auth';
@@ -252,5 +252,21 @@ export async function POST(request: Request) {
   }
 }
 
-// PUT handler has been moved to /api/assignments/[id]/route.ts
-export { PUT } from './[id]/route';
+// PUT handler with proper type signature for Next.js 16
+export async function PUT(
+  request: NextRequest,
+  context: { params: Promise<{}> }
+) {
+  const params = await context.params;
+  const id = 'id' in params ? (params as { id: string }).id : '';
+  
+  if (!id) {
+    return NextResponse.json(
+      { error: 'Missing assignment ID' },
+      { status: 400 }
+    );
+  }
+  
+  const { PUT: putHandler } = await import('./[id]/route');
+  return putHandler(request, { params: Promise.resolve({ id }) });
+}

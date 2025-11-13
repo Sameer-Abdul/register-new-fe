@@ -80,9 +80,11 @@ const nextConfig: NextConfig = {
     return config;
   },
   
+  // Server external packages configuration
+  serverExternalPackages: ['pdf-lib'],
+  
   // Experimental features configuration
   experimental: {
-    serverComponentsExternalPackages: [],
     serverActions: {
       bodySizeLimit: '10mb',
     },
