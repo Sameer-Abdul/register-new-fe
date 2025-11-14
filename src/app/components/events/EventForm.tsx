@@ -6,7 +6,7 @@ import { useFormik, FormikErrors, FormikTouched } from 'formik';
 import * as Yup from 'yup';
 import { toast } from 'react-hot-toast';
 import { XMarkIcon } from '@heroicons/react/24/outline';
-import { sendTelegramMessage } from '@/lib/telegram';
+
 
 interface Participant {
   id: string;
@@ -246,66 +246,7 @@ export default function EventForm({ eventId }: { eventId?: string }) {
         await new Promise(resolve => setTimeout(resolve, 1000));
         const mockEventId = Math.floor(Math.random() * 1000); // Replace with savedEvent.id
         
-        // Send notifications
-        try {
-          const sendNotification = async (phone: string, message: string, isPoc: boolean) => {
-            try {
-              console.log(`[Notification] Sending to ${isPoc ? 'POC' : 'participant'} ${phone}`);
-              const result = await sendTelegramMessage(
-                phone,
-                message,
-                { 
-                  eventId: mockEventId,
-                  recipientType: isPoc ? 'organization' : 'participant'
-                }
-              );
-              
-              if (!result.success) {
-                console.error(`[Notification] Failed to send to ${phone}:`, result.error);
-                // Show error toast for failed notification
-                toast.error(`Failed to send notification to ${isPoc ? 'POC' : 'participant'}: ${phone}`);
-              } else {
-                console.log(`[Notification] Successfully sent to ${phone}`);
-              }
-              return result.success;
-            } catch (error) {
-              console.error(`[Notification] Error sending to ${phone}:`, error);
-              toast.error(`Error sending notification to ${isPoc ? 'POC' : 'participant'}`);
-              return false;
-            }
-          };
-
-          // Send to POC
-          const pocMessage = `🎉 *Event ${eventId ? 'Updated' : 'Created'} Successfully!*\n\n` +
-            `*Event:* ${values.eventName}\n` +
-            `*Date:* ${values.date}\n` +
-            `*Time:* ${values.startTime} - ${values.endTime}\n` +
-            `*Venue:* ${values.venue}\n` +
-            `*POC:* ${values.organizationPOC || values.organizationName || 'N/A'}\n` +
-            `*Contact:* ${values.pocMobile}\n\n` +
-            `Thank you for ${eventId ? 'updating' : 'creating'} the event with us!`;
-          
-          await sendNotification(values.pocMobile, pocMessage, true);
-
-          // Send to each participant
-          const participantPromises = values.participants.map(participant => {
-            const participantMessage = `🎉 *You're Registered for ${values.eventName}*\n\n` +
-              `*Date:* ${values.date}\n` +
-              `*Time:* ${values.startTime} - ${values.endTime}\n` +
-              `*Venue:* ${values.venue}\n` +
-              `*POC Contact:* ${values.organizationPOC || values.organizationName || 'N/A'} (${values.pocMobile})\n\n` +
-              `We look forward to seeing you there!`;
-            
-            return sendNotification(participant.phone, participantMessage, false);
-          });
-
-          // Wait for all notifications to complete
-          await Promise.all(participantPromises);
-        } catch (notificationError) {
-          console.error('Error in notification process:', notificationError);
-          // Don't fail the whole submission if notifications fail
-          toast.error('Event saved, but there was an issue sending some notifications');
-        }
+        // Notification system will be handled by the backend
         
         toast.success(`Event ${eventId ? 'updated' : 'created'} successfully`);
         router.push('/payment/success/events');

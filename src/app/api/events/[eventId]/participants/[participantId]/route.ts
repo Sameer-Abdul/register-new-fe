@@ -1,33 +1,55 @@
 import { NextResponse } from 'next/server';
-import { NextRequest } from 'next/server';
-import { db, findEventById } from '@/lib/mockDb';
-import { getEventParticipants } from '@/lib/eventDb';
-import { Event, Participant } from '@/types/event';
+import { getServerSession } from 'next-auth/next';
+import { authOptions } from '@/lib/auth';
+
+export const dynamic = 'force-dynamic';
+const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+
+if (!apiUrl) {
+  console.error('NEXT_PUBLIC_API_URL is not defined');
+  throw new Error('API URL is not configured');
+}
 
 // GET /api/events/[eventId]/participants/[participantId] - Get a specific participant
 export async function GET(
-  request: NextRequest,
+  request: Request,
   context: { params: Promise<{ eventId: string; participantId: string }> }
 ) {
-  const { eventId, participantId } = await context.params;
   try {
+    const session = await getServerSession(authOptions);
     
-    // Fetch participants for the event
-    const participants = await getEventParticipants(parseInt(eventId));
-    const participant = participants.find((p: Participant) => p.id.toString() === participantId);
-    
-    if (!participant) {
+    if (!session?.user?.id) {
       return NextResponse.json(
-        { message: 'Participant not found' },
-        { status: 404 }
+        { success: false, error: 'Unauthorized' },
+        { status: 401 }
+      );
+    }
+
+    const { eventId, participantId } = await context.params;
+    
+    // Forward the request to the backend API
+    const res = await fetch(`${apiUrl}/events/${eventId}/participants/${participantId}`, {
+      headers: {
+        'Authorization': `Bearer ${(session.user as any)?.accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      cache: 'no-store'
+    });
+    
+    const data = await res.json();
+    
+    if (!res.ok) {
+      return NextResponse.json(
+        { success: false, error: data.message || 'Failed to fetch participant' },
+        { status: res.status }
       );
     }
     
-    return NextResponse.json(participant);
+    return NextResponse.json({ success: true, data });
   } catch (error) {
-    console.error(`Error fetching participant ${participantId}:`, error);
+    console.error('Error fetching participant:', error);
     return NextResponse.json(
-      { message: 'Internal server error' },
+      { success: false, error: 'Failed to fetch participant' },
       { status: 500 }
     );
   }
@@ -35,39 +57,46 @@ export async function GET(
 
 // PUT /api/events/[eventId]/participants/[participantId] - Update a participant
 export async function PUT(
-  request: NextRequest,
+  request: Request,
   context: { params: Promise<{ eventId: string; participantId: string }> }
 ) {
-  const { eventId, participantId } = await context.params;
   try {
+    const session = await getServerSession(authOptions);
     
-    // Get the participant
-    const participants = await getEventParticipants(parseInt(eventId));
-    const participant = participants.find((p: Participant) => p.id.toString() === participantId);
-    
-    if (!participant) {
+    if (!session?.user?.id) {
       return NextResponse.json(
-        { message: 'Participant not found' },
-        { status: 404 }
+        { success: false, error: 'Unauthorized' },
+        { status: 401 }
+      );
+    }
+
+    const { eventId, participantId } = await context.params;
+    const updates = await request.json();
+    
+    // Forward the request to the backend API
+    const res = await fetch(`${apiUrl}/events/${eventId}/participants/${participantId}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${(session.user as any)?.accessToken}`,
+      },
+      body: JSON.stringify(updates)
+    });
+    
+    const data = await res.json();
+    
+    if (!res.ok) {
+      return NextResponse.json(
+        { success: false, error: data.message || 'Failed to update participant' },
+        { status: res.status }
       );
     }
     
-    // Update participant
-    const participantData = await request.json();
-    const updatedParticipant = {
-      ...participant,
-      ...participantData,
-      id: participantId,
-      updated_at: new Date().toISOString()
-    };
-    
-    // In a real implementation, you would update the participant in the database here
-    // For now, we'll just return the updated participant
-    return NextResponse.json(updatedParticipant);
+    return NextResponse.json({ success: true, data });
   } catch (error) {
-    console.error(`Error updating participant ${participantId}:`, error);
+    console.error('Error updating participant:', error);
     return NextResponse.json(
-      { message: 'Error updating participant' },
+      { success: false, error: 'Failed to update participant' },
       { status: 500 }
     );
   }
@@ -75,33 +104,42 @@ export async function PUT(
 
 // DELETE /api/events/[eventId]/participants/[participantId] - Delete a participant
 export async function DELETE(
-  request: NextRequest,
+  request: Request,
   context: { params: Promise<{ eventId: string; participantId: string }> }
 ) {
-  const { eventId, participantId } = await context.params;
   try {
+    const session = await getServerSession(authOptions);
     
-    // Check if participant exists
-    const participants = await getEventParticipants(parseInt(eventId));
-    const participantIndex = participants.findIndex((p: Participant) => p.id.toString() === participantId);
-    
-    if (participantIndex === -1) {
+    if (!session?.user?.id) {
       return NextResponse.json(
-        { message: 'Participant not found' },
-        { status: 404 }
+        { success: false, error: 'Unauthorized' },
+        { status: 401 }
+      );
+    }
+
+    const { eventId, participantId } = await context.params;
+    
+    // Forward the request to the backend API
+    const res = await fetch(`${apiUrl}/events/${eventId}/participants/${participantId}`, {
+      method: 'DELETE',
+      headers: {
+        'Authorization': `Bearer ${(session.user as any)?.accessToken}`,
+      },
+    });
+    
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      return NextResponse.json(
+        { success: false, error: data.message || 'Failed to delete participant' },
+        { status: res.status }
       );
     }
     
-    // In a real implementation, you would delete the participant from the database here
-    // For now, we'll just return success
-    return NextResponse.json(
-      { message: 'Participant deleted successfully' },
-      { status: 200 }
-    );
+    return new Response(null, { status: 204 });
   } catch (error) {
-    console.error(`Error deleting participant ${participantId}:`, error);
+    console.error('Error deleting participant:', error);
     return NextResponse.json(
-      { message: 'Error deleting participant' },
+      { success: false, error: 'Failed to delete participant' },
       { status: 500 }
     );
   }

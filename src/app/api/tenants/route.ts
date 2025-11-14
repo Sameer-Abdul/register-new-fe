@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { getServerSession } from 'next-auth/next';
+import { authOptions } from '@/lib/auth';
 
 // Type definitions
 interface ApiResponse {
@@ -11,10 +12,23 @@ interface ApiResponse {
 
 // Force dynamic route handling
 export const dynamic = 'force-dynamic';
+const apiUrl = process.env.NEXT_PUBLIC_API_URL;
 
 // GET /api/tenants
 export async function GET(request: Request) {
   try {
+    if (!apiUrl) {
+      throw new Error('NEXT_PUBLIC_API_URL is not configured');
+    }
+
+    const session = await getServerSession(authOptions);
+    if (!session?.user?.id) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized' },
+        { status: 401 }
+      );
+    }
+
     const { searchParams } = new URL(request.url);
     const registerId = searchParams.get('registerId');
 
@@ -25,99 +39,91 @@ export async function GET(request: Request) {
       );
     }
 
-    // First, get the tenant_id from the register table
-    const registerQuery = 'SELECT tenant_id FROM register WHERE id = $1';
-    const registerResult = await query(registerQuery, [registerId]);
-    
-    if (registerResult.rows.length === 0) {
-      return NextResponse.json(
-        { success: false, error: 'Register record not found' },
-        { status: 404 }
-      );
-    }
-
-    const tenantId = registerResult.rows[0].tenant_id;
-    
-    if (!tenantId) {
-      return NextResponse.json(
-        { 
-          success: false, 
-          error: 'No tenant associated with this register ID' 
-        },
-        { status: 404 }
-      );
-    }
-
-    // Then get the tenant details from tenant_master
-    const tenantQuery = `
-      SELECT 
-        tenant_id,
-        name,
-        email,
-        contact_no,
-        address,
-        image_url
-      FROM tenant_master 
-      WHERE tenant_id = $1
-    `;
-
-    const tenantResult = await query(tenantQuery, [tenantId]);
-    
-    if (tenantResult.rows.length === 0) {
-      return NextResponse.json(
-        { 
-          success: false, 
-          error: 'Tenant not found' 
-        },
-        { status: 404 }
-      );
-    }
-
-    const tenantData = tenantResult.rows[0];
-    
-    return NextResponse.json(
-      { 
-        success: true,
-        data: {
-          tenant_id: tenantData.tenant_id,
-          name: tenantData.name,
-          email: tenantData.email,
-          contact_no: tenantData.contact_no,
-          address: tenantData.address,
-          image_url: tenantData.image_url
-        }
+    // Forward the request to the backend API
+    const response = await fetch(`${apiUrl}/tenants?registerId=${encodeURIComponent(registerId)}`, {
+      headers: {
+        'Authorization': `Bearer ${(session.user as any)?.accessToken}`,
+        'Content-Type': 'application/json',
       },
-      { status: 200 }
-    );
+      cache: 'no-store'
+    });
     
-  } catch (error) {
-    console.error('Error in /api/tenants:', error);
-    return NextResponse.json(
-      { 
+    const data = await response.json();
+    
+    if (!response.ok) {
+      const errorResponse: ApiResponse = {
         success: false,
-        error: 'Internal Server Error',
-        details: error instanceof Error ? error.message : 'Unknown error'
-      },
-      { status: 500 }
-    );
+        error: data.message || 'Failed to fetch tenant',
+        details: data.details
+      };
+      return NextResponse.json(errorResponse, { status: response.status });
+    }
+    
+    return NextResponse.json({
+      success: true,
+      data: data.data
+    });
+  } catch (error) {
+    console.error('Error fetching tenant:', error);
+    const response: ApiResponse = {
+      success: false,
+      error: 'Failed to fetch tenant',
+      details: error instanceof Error ? error.message : 'Unknown error'
+    };
+    return NextResponse.json(response, { status: 500 });
   }
 }
 
 // POST /api/tenants
-export async function POST() {
-  return NextResponse.json(
-    { 
-      success: false,
-      error: 'Method Not Allowed' 
-    } as ApiResponse,
-    { 
-      status: 405,
-      headers: {
-        'Content-Type': 'application/json',
-        'Allow': 'GET',
-      },
+export async function POST(request: Request) {
+  try {
+    if (!apiUrl) {
+      throw new Error('NEXT_PUBLIC_API_URL is not configured');
     }
-  );
-}
 
-// Other HTTP methods can be added as needed
+    const session = await getServerSession(authOptions);
+    if (!session?.user?.id) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized' },
+        { status: 401 }
+      );
+    }
+
+    const requestData = await request.json();
+    
+    // Forward the request to the backend API
+    const response = await fetch(`${apiUrl}/tenants`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${(session.user as any)?.accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(requestData)
+    });
+    
+    const data = await response.json();
+    
+    if (!response.ok) {
+      const errorResponse: ApiResponse = {
+        success: false,
+        error: data.message || 'Failed to create tenant',
+        details: data.details
+      };
+      return NextResponse.json(errorResponse, { status: response.status });
+    }
+    
+    return NextResponse.json({
+      success: true,
+      data: data.data,
+      message: 'Tenant created successfully'
+    }, { status: 201 });
+  } catch (error) {
+    console.error('Error creating tenant:', error);
+    const response: ApiResponse = {
+      success: false,
+      error: 'Failed to create tenant',
+      details: error instanceof Error ? error.message : 'Unknown error'
+    };
+    return NextResponse.json(response, { status: 500 });
+  }
+}

@@ -7,7 +7,6 @@ import { usePathname } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
 import { Button } from '@/components/ui/button';
 import { Calendar, PlusCircle, List, LogOut, Upload } from 'lucide-react';
-import { getTenantById } from '@/lib/eventDb';
 import Image from 'next/image';
 
 export default function DashboardLayout({

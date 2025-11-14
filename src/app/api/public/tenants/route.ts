@@ -1,49 +1,46 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
 
 // Force dynamic route handling
 export const dynamic = 'force-dynamic';
+const apiUrl = process.env.NEXT_PUBLIC_API_URL;
 
 // GET /api/public/tenants
 export async function GET() {
   try {
-    // Fetch all active tenants with their licenses
-    const result = await query(
-      `SELECT 
-        t.tenant_id,
-        t.name, 
-        t.email,
-        t.contact_no,
-        t.address,
-        t.image_url,
-        l.license_type,
-        l.valid_to
-      FROM tenant_master t
-      LEFT JOIN license l ON t.tenant_id = l.tenant_id
-      WHERE (l.eligible_for_license = 'Yes' OR l.eligible_for_license IS NULL)
-        AND (l.valid_to >= CURRENT_DATE OR l.valid_to IS NULL)
-      ORDER BY t.name`
-    );
+    if (!apiUrl) {
+      throw new Error('NEXT_PUBLIC_API_URL is not configured');
+    }
+
+    // Forward the request to the backend API
+    const response = await fetch(`${apiUrl}/tenants-public`, {
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      cache: 'no-store'
+    });
     
-    console.log(`Fetched ${result.rowCount} tenants`);
-
-    // Transform the data to match the expected format
-    const tenants = result.rows.map(row => ({
-      tenant_id: row.tenant_id,
-      name: row.name,
-      email: row.email,
-      contact_no: row.contact_no,
-      address: row.address,
-      image_url: row.image_url,
-      license_type: row.license_type,
-      valid_to: row.valid_to
-    }));
-
-    return NextResponse.json({ success: true, data: tenants });
+    const data = await response.json();
+    
+    if (!response.ok) {
+      return NextResponse.json(
+        { 
+          success: false, 
+          error: data.message || 'Failed to fetch tenants',
+          details: data.details
+        },
+        { status: response.status }
+      );
+    }
+    
+    return NextResponse.json(data);
   } catch (error) {
     console.error('Error fetching tenants:', error);
     return NextResponse.json(
-      { success: false, error: 'Failed to fetch tenants' },
+      { 
+        success: false, 
+        error: 'Failed to fetch tenants',
+        details: error instanceof Error ? error.message : 'Unknown error'
+      },
       { status: 500 }
     );
   }

@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server';
-import { db, findEventById } from '@/lib/mockDb';
-import { v4 as uuidv4 } from 'uuid';
-import { Participant, Event } from '@/types/event';
+import { getServerSession } from 'next-auth/next';
+import { authOptions } from '@/lib/auth';
 
-// Extend the Event type to include participants
-interface EventWithParticipants extends Event {
-  participants?: Participant[];
+export const dynamic = 'force-dynamic';
+const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+
+if (!apiUrl) {
+  console.error('NEXT_PUBLIC_API_URL is not defined');
+  throw new Error('API URL is not configured');
 }
 
 // GET /api/events/[eventId]/participants - Get all participants for an event
@@ -13,24 +15,41 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ eventId: string }> }
 ) {
-  const { eventId } = await context.params;
   try {
-    const event = findEventById(eventId);
+    const session = await getServerSession(authOptions);
     
-    if (!event) {
+    if (!session?.user?.id) {
       return NextResponse.json(
-        { message: 'Event not found' },
-        { status: 404 }
+        { success: false, error: 'Unauthorized' },
+        { status: 401 }
+      );
+    }
+
+    const { eventId } = await context.params;
+    
+    // Forward the request to the backend API
+    const res = await fetch(`${apiUrl}/events/${eventId}/participants`, {
+      headers: {
+        'Authorization': `Bearer ${(session.user as any)?.accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      cache: 'no-store'
+    });
+    
+    const data = await res.json();
+    
+    if (!res.ok) {
+      return NextResponse.json(
+        { success: false, error: data.message || 'Failed to fetch participants' },
+        { status: res.status }
       );
     }
     
-    // Cast to include participants
-    const eventWithParticipants = event as unknown as EventWithParticipants;
-    return NextResponse.json(eventWithParticipants.participants || []);
+    return NextResponse.json({ success: true, data });
   } catch (error) {
-    console.error(`Error fetching participants for event ${eventId}:`, error);
+    console.error(`Error fetching participants:`, error);
     return NextResponse.json(
-      { message: 'Internal server error' },
+      { success: false, error: 'Failed to fetch participants' },
       { status: 500 }
     );
   }
@@ -41,40 +60,43 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ eventId: string }> }
 ) {
-  const { eventId } = await context.params;
   try {
-    const eventIdNum = parseInt(eventId, 10);
-    const eventIndex = db.events.findIndex(e => e.id === eventIdNum);
+    const session = await getServerSession(authOptions);
     
-    if (eventIndex === -1) {
+    if (!session?.user?.id) {
       return NextResponse.json(
-        { message: 'Event not found' },
-        { status: 404 }
+        { success: false, error: 'Unauthorized' },
+        { status: 401 }
+      );
+    }
+
+    const { eventId } = await context.params;
+    const participantData = await request.json();
+    
+    // Forward the request to the backend API
+    const res = await fetch(`${apiUrl}/events/${eventId}/participants`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${(session.user as any)?.accessToken}`,
+      },
+      body: JSON.stringify(participantData)
+    });
+    
+    const data = await res.json();
+    
+    if (!res.ok) {
+      return NextResponse.json(
+        { success: false, error: data.message || 'Failed to add participant' },
+        { status: res.status }
       );
     }
     
-    const participantData: Omit<Participant, 'id' | 'event_id' | 'created_at'> = await request.json();
-    
-    const newParticipant: Participant = {
-      ...participantData,
-      id: Date.now(),
-      event_id: eventIdNum,
-      created_at: new Date().toISOString(),
-    };
-    
-    // Cast to include participants
-    const event = db.events[eventIndex] as unknown as EventWithParticipants;
-    event.participants = event.participants || [];
-    event.participants.push(newParticipant);
-    
-    // Update the updated_at timestamp
-    event.updated_at = new Date().toISOString();
-    
-    return NextResponse.json(newParticipant, { status: 201 });
+    return NextResponse.json({ success: true, data }, { status: 201 });
   } catch (error) {
-    console.error(`Error adding participant to event ${eventId}:`, error);
+    console.error('Error adding participant:', error);
     return NextResponse.json(
-      { message: 'Error adding participant' },
+      { success: false, error: 'Failed to add participant' },
       { status: 500 }
     );
   }
